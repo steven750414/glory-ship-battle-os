@@ -1,0 +1,24 @@
+"use client";
+import {useEffect,useMemo,useState} from "react";
+import {supabase} from "@/lib/supabase";
+const members=["汪家儀","賴峰佐","陳彥任","林峰志","劉冠陞","張力元","郭怡安","孫民原","許甫榮","黃炳華","陳怡君","吳雪寧","王偉竣","黃婕姈","廖冠毓"];
+function mondayISO(){const d=new Date();const x=(d.getDay()+6)%7;d.setDate(d.getDate()-x);return d.toISOString().slice(0,10)}
+type Form={member:string;weekStart:string;warm:number;invite:number;guide:number;workshop:number;rich:number;note:string;help:string};
+export default function Home(){
+ const [form,setForm]=useState<Form>({member:"",weekStart:mondayISO(),warm:0,invite:0,guide:0,workshop:0,rich:0,note:"",help:""});
+ const [status,setStatus]=useState("尚未送出"),[sending,setSending]=useState(false),[inviteTotal,setInviteTotal]=useState(17),[lightTotal,setLightTotal]=useState(3),[done,setDone]=useState(0);
+ const metrics=useMemo(()=>[["❤️","熱絡",form.warm],["📨","邀約",form.invite],["🧭","指",form.guide],["🎯","天",form.workshop],["💎","R",form.rich]], [form]);
+ async function refresh(){if(!supabase)return;const {data}=await supabase.from("weekly_reports").select("invite,guide,workshop,rich,member,week_start");if(!data)return;setInviteTotal(data.reduce((s,r)=>s+Number(r.invite||0),0));setLightTotal(data.reduce((s,r)=>s+Number(r.guide||0)+Number(r.workshop||0)+Number(r.rich||0),0));setDone(new Set(data.filter(r=>r.week_start===mondayISO()).map(r=>r.member)).size)}
+ useEffect(()=>{refresh()},[]);
+ function n(key:keyof Form,v:string){setForm(p=>({...p,[key]:Math.max(0,Number(v)||0)}))}
+ async function submit(){if(!form.member){setStatus("請先選擇姓名");return}setSending(true);setStatus("送出中…");try{if(!supabase){localStorage.setItem(`glory-${form.member}-${form.weekStart}`,JSON.stringify(form));setStatus("示範模式：已儲存在此裝置")}else{const {error}=await supabase.from("weekly_reports").upsert({member:form.member,week_start:form.weekStart,warm:form.warm,invite:form.invite,guide:form.guide,workshop:form.workshop,rich:form.rich,note:form.note,help_needed:form.help},{onConflict:"member,week_start"});if(error)throw error;setStatus("本週紀錄已送出 ✓");await refresh()}}catch(e){setStatus(e instanceof Error?e.message:"送出失敗")}finally{setSending(false)}}
+ const ip=Math.min(100,inviteTotal/30*100),lp=Math.min(100,lightTotal/15*100);
+ return <main className="shell">
+  <header className="top"><div className="brand"><small>18禁不禁 BATTLE OS</small><h1>榮耀號<span>每週行動</span>系統</h1></div><div className="pill">{status}</div></header>
+  <section className="card hero"><small style={{color:"var(--gold)",fontWeight:900}}>本週戰情中心</small><h2>這週，我們推進了多少？</h2><p>每週只登記一次。掌握熱絡、邀約與締結成果，讓戰隊知道目前卡在哪裡、下一步該往哪裡走。　本週已填：{done}/15</p></section>
+  <section className="stats">{metrics.map(([e,l,v])=><article className="card metric" key={String(l)}><div style={{fontSize:28}}>{e}</div><b>{v}</b><small>{l}</small></article>)}</section>
+  <section className="progress-grid"><article className="card progress-card"><div className="head"><div><h3>🌳 萌爆｜邀約</h3><small style={{color:"var(--muted)"}}>戰隊累積</small></div><div><b>{inviteTotal}/30</b><em>還差 {Math.max(0,30-inviteTotal)} 位</em></div></div><div className="bar"><i style={{width:`${ip}%`}}/></div><div className="meta"><span>06/22－09/06</span><span>{Math.round(ip)}%</span></div></article><article className="card progress-card"><div className="head"><div><h3>🚀 飛躍｜點亮</h3><small style={{color:"var(--muted)"}}>戰隊累積</small></div><div><b>{lightTotal}/15</b><em>還差 {Math.max(0,15-lightTotal)} 位</em></div></div><div className="bar green"><i style={{width:`${lp}%`}}/></div><div className="meta"><span>點亮成果</span><span>{Math.round(lp)}%</span></div></article></section>
+  <section className="card form"><h3>📝 本週登記</h3><div className="form-grid"><div className="field"><label>姓名</label><select value={form.member} onChange={e=>setForm({...form,member:e.target.value})}><option value="">請選擇自己的名字</option>{members.map(m=><option key={m}>{m}</option>)}</select></div><div className="field"><label>週起始日</label><input type="date" value={form.weekStart} onChange={e=>setForm({...form,weekStart:e.target.value})}/></div><div className="full numbers">{[["warm","❤️ 熱絡"],["invite","📨 邀約"],["guide","🧭 指"],["workshop","🎯 天"],["rich","💎 R"]].map(([k,l])=><div className="num" key={k}><div>{l}</div><input type="number" min="0" value={form[k as keyof Form] as number} onChange={e=>n(k as keyof Form,e.target.value)}/></div>)}</div><div className="field full"><label>本週心得（選填）</label><textarea value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></div><div className="field full"><label>需要戰隊協助（選填）</label><textarea value={form.help} onChange={e=>setForm({...form,help:e.target.value})}/></div></div><button className="submit" disabled={sending} onClick={submit}>{sending?"送出中…":"送出本週紀錄"}</button></section>
+  <div className="notice">每週不是回頭檢討，而是重新校準方向：哪裡有流動，哪裡需要支援，下一週就往哪裡推進。</div><footer className="footer">榮耀號 Battle OS v1.0｜18禁不禁戰隊</footer>
+ </main>
+}
